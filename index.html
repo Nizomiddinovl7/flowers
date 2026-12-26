@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Flower & Butterfly Canvas</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background: #06040a; color: #fff; overflow: hidden; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
+        .ui-panel {
+            position: fixed; bottom: 28px; z-index: 10;
+            background: rgba(18, 12, 28, 0.78); backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 99px;
+            padding: 10px 18px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center;
+            box-shadow: 0 10px 35px rgba(0, 0, 0, 0.7);
+        }
+        button, label.upload-btn {
+            background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid rgba(255, 255, 255, 0.15);
+            padding: 9px 18px; border-radius: 99px; font-size: 0.88rem; font-weight: 600;
+            cursor: pointer; transition: 0.25s; display: inline-block;
+        }
+        button:hover, label.upload-btn:hover { background: #f43f5e; border-color: #f43f5e; transform: translateY(-2px); }
+        button.active { background: #f43f5e; border-color: #f43f5e; }
+        input[type="file"] { display: none; }
+        .title-overlay {
+            position: fixed; top: 24px; z-index: 10; text-align: center; pointer-events: none;
+            text-shadow: 0 2px 15px rgba(0,0,0,0.8);
+        }
+        .title-overlay h1 { font-size: clamp(1.2rem, 3vw, 1.8rem); letter-spacing: 1px; }
+        .title-overlay p { font-size: 0.85rem; color: #f9a8d4; margin-top: 4px; }
+    </style>
+</head>
+<body>
+    <div class="title-overlay">
+        <h1>🌸 Digital Flower Garden</h1>
+        <p id="status-text">Upload any photo to transform petals into a portrait</p>
+    </div>
+
+    <canvas id="scene"></canvas>
+
+    <div class="ui-panel">
+        <button id="btn-heart" class="active" onclick="setShape('heart')">❤️ Heart Garden</button>
+        <button id="btn-swirl" onclick="setShape('swirl')">🦋 Butterfly Swirl</button>
+        <label class="upload-btn">
+            📸 Upload Photo
+            <input type="file" id="imgUpload" accept="image/*">
+        </label>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('scene');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        let mode = 'heart';
+        const colors = ['#ff4d6d', '#ff758f', '#ffb3c1', '#ffd166', '#c77dff', '#72efdd', '#ff9e00', '#f72585'];
+        const mouse = { x: -999, y: -999 };
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            if (mode !== 'image') setShape(mode);
+        }
+        window.addEventListener('resize', resize);
+        window.addEventListener('mousemove', e => { mouse.x = e.x; mouse.y = e.y; });
+        window.addEventListener('touchmove', e => { mouse.x = e.touches[0].clientX; mouse.y = e.touches[0].clientY; });
+
+        class Petal {
+            constructor(x, y, color, isButterfly) {
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * canvas.height;
+                this.tx = x;
+                this.ty = y;
+                this.color = color;
+                this.baseColor = color;
+                this.size = isButterfly ? Math.random() * 4 + 3.5 : Math.random() * 3.5 + 2.2;
+                this.angle = Math.random() * Math.PI * 2;
+                this.spin = (Math.random() - 0.5) * 0.08;
+                this.isButterfly = isButterfly;
+                this.wing = Math.random() * Math.PI;
+            }
+            update() {
+                this.angle += this.spin;
+                this.wing += 0.22;
+                const dx = this.tx - this.x;
+                const dy = this.ty - this.y;
+                this.x += dx * 0.055;
+                this.y += dy * 0.055;
+
+                // Sichqoncha tekkanda gullar uchib ketadi
+                const mdx = this.x - mouse.x;
+                const mdy = this.y - mouse.y;
+                const dist = Math.hypot(mdx, mdy);
+                if (dist < 85) {
+                    const force = (85 - dist) / 85;
+                    this.x += (mdx / dist) * force * 14;
+                    this.y += (mdy / dist) * force * 14;
+                }
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+                ctx.fillStyle = this.color;
+                if (this.isButterfly) {
+                    const flap = Math.abs(Math.sin(this.wing)) * this.size + 1.5;
+                    ctx.beginPath();
+                    ctx.ellipse(-flap / 2, 0, flap, this.size * 0.7, 0.3, 0, Math.PI * 2);
+                    ctx.ellipse(flap / 2, 0, flap, this.size * 0.7, -0.3, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, this.size, this.size * 0.55, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
+
+        function initCount(n) {
+            while (particles.length < n) {
+                const c = colors[Math.floor(Math.random() * colors.length)];
+                particles.push(new Petal(canvas.width / 2, canvas.height / 2, c, Math.random() < 0.14));
+            }
+            if (particles.length > n) particles.length = n;
+        }
+
+        function setShape(newMode) {
+            mode = newMode;
+            document.querySelectorAll('.ui-panel button').forEach(b => b.classList.remove('active'));
+            if (newMode === 'heart') document.getElementById('btn-heart').classList.add('active');
+            if (newMode === 'swirl') document.getElementById('btn-swirl').classList.add('active');
+
+            const count = window.innerWidth < 768 ? 1400 : 2800;
+            initCount(count);
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+            const scale = Math.min(canvas.width, canvas.height) / 36;
+
+            particles.forEach((p, i) => {
+                p.color = p.baseColor;
+                if (newMode === 'heart') {
+                    const t = Math.random() * Math.PI * 2;
+                    const r = Math.sqrt(Math.random());
+                    const hx = 16 * Math.pow(Math.sin(t), 3);
+                    const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+                    p.tx = cx + hx * scale * r;
+                    p.ty = cy + hy * scale * r;
+                } else if (newMode === 'swirl') {
+                    const a = i * 0.12;
+                    const rad = (i / count) * Math.min(cx, cy) * 0.9;
+                    p.tx = cx + Math.cos(a) * rad;
+                    p.ty = cy + Math.sin(a) * rad;
+                }
+            });
+        }
+
+        // RASM YUKLANGANDA PIKSELLARDAN PORTRET YASASH
+        document.getElementById('imgUpload').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    mode = 'image';
+                    document.querySelectorAll('.ui-panel button').forEach(b => b.classList.remove('active'));
+                    document.getElementById('status-text').textContent = "✨ Every flower found its place!";
+
+                    const off = document.createElement('canvas');
+                    const octx = off.getContext('2d');
+                    const maxDim = window.innerWidth < 768 ? 95 : 135;
+                    const ratio = Math.min(maxDim / img.width, maxDim / img.height);
+                    off.width = Math.floor(img.width * ratio);
+                    off.height = Math.floor(img.height * ratio);
+                    octx.drawImage(img, 0, 0, off.width, off.height);
+
+                    const data = octx.getImageData(0, 0, off.width, off.height).data;
+                    const targets = [];
+                    const step = window.innerWidth < 768 ? 4.2 : 4.8;
+                    const startX = (canvas.width - off.width * step) / 2;
+                    const startY = (canvas.height - off.height * step) / 2;
+
+                    for (let y = 0; y < off.height; y++) {
+                        for (let x = 0; x < off.width; x++) {
+                            const idx = (y * off.width + x) * 4;
+                            const r = data[idx], g = data[idx + 1], b = data[idx + 2], a = data[idx + 3];
+                            if (a > 128 && (r + g + b) > 45) {
+                                targets.push({ x: startX + x * step, y: startY + y * step, color: `rgb(${r},${g},${b})` });
+                            }
+                        }
+                    }
+
+                    initCount(targets.length);
+                    targets.sort(() => Math.random() - 0.5);
+                    particles.forEach((p, i) => {
+                        p.tx = targets[i].x;
+                        p.ty = targets[i].y;
+                        p.color = targets[i].color;
+                        p.isButterfly = i % 18 === 0;
+                    });
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        function loop() {
+            ctx.fillStyle = 'rgba(6, 4, 10, 0.35)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            for (let i = 0; i < particles.length; i++) {
+                particles[i].update();
+                particles[i].draw();
+            }
+            requestAnimationFrame(loop);
+        }
+
+        resize();
+        loop();
+    </script>
+</body>
+</html>
